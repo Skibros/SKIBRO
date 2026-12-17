@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skitage Alpen</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#1458A8,#0B2A52);--ink:#fff;--soft:#ffffffc8;--track:#ffffff2e;--sun:#FFC83D;--card:light-dark(#ffffff14,#ffffff0d)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+main{max-width:760px;margin:0 auto;padding:28px 20px 48px}
+h1{font-size:15px;font-weight:400;color:var(--soft);margin:0}
+.hero{font-size:44px;line-height:1.05;font-weight:700;margin:4px 0 6px}
+.facts{font-size:17px;display:flex;flex-wrap:wrap;gap:6px 16px}
+.facts b{font-weight:600}
+.lab{font-size:14px;color:var(--soft);margin:32px 0 10px}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.day{display:grid;gap:6px;text-align:center;font-size:14px;color:var(--soft)}
+.cap{height:150px;border-radius:999px;background:var(--track);overflow:hidden;display:flex;align-items:flex-end;position:relative}
+.cap i{display:block;width:100%;background:var(--sun)}
+.best .cap{outline:3px solid var(--ink);outline-offset:-3px}
+.best{color:var(--ink);font-weight:700}
+.day small{display:block;font-size:12px;font-weight:400;color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid #ffffff1f}
+li a{color:inherit;text-decoration:none;flex:1}
+li .n{font-weight:600;font-size:16px}
+li.top .n{color:var(--sun)}
+li .m{font-size:14px;color:var(--soft)}
+.mini{display:flex;gap:3px;align-items:flex-end;height:30px;flex:none}
+.mini span{width:7px;height:30px;border-radius:99px;background:var(--track);overflow:hidden;display:flex;align-items:flex-end}
+.mini span i{width:100%;background:#ffffff73}
+.mini span i.b{background:var(--sun)}
+.note{font-size:13px;color:var(--soft);margin-top:28px}
+button{font:inherit;font-weight:600;color:var(--bg);background:var(--ink);border:0;border-radius:999px;padding:10px 20px;min-height:44px;cursor:pointer}
+@media(max-width:480px){.hero{font-size:36px}.cap{height:110px}.week{gap:5px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Bester Skitag in Österreich und der Schweiz</h1>
+  <div class="hero" id="hero">Prognose lädt …</div>
+  <div class="facts" id="facts"></div>
+  <div class="lab">Beste Bedingungen pro Tag (Sonne plus Neuschnee)</div>
+  <div class="week" id="week"></div>
+  <div class="lab" id="listlab">Skigebiete</div>
+  <ul id="list"></ul>
+  <p class="note">Bewertung: bis 60 Punkte für Sonnenstunden (voll ab 8 h), bis 40 Punkte für Neuschnee der zwei Tage davor (voll ab 20 cm). Wetterdaten: Open-Meteo, Prognose auf Pistenhöhe. Wird bei jedem Öffnen neu geladen.</p>
+  <p><button id="again" type="button">Neu laden</button></p>
+</main>
+<script>
+{
+const RESORTS = [["St. Anton","AT",47.13,10.27,2000],["Ischgl","AT",47.01,10.29,2300],["Sölden","AT",46.97,11.00,2400],["Kitzbühel","AT",47.45,12.39,1600],["Saalbach","AT",47.39,12.64,1500],
+  ["Zermatt","CH",46.02,7.75,2600],["St. Moritz","CH",46.50,9.84,2300],["Davos","CH",46.80,9.84,2100],["Laax","CH",46.84,9.26,2000],["Verbier","CH",46.10,7.23,2200]];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const score = (sun, fresh) => Math.round(Math.min(sun / 8, 1) * 60 + Math.min(fresh / 20, 1) * 40);
+const pad = n => String(n).padStart(2, "0");
+const now = new Date(), todayStr = now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate());
+const asDate = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const tomorrowStr = (() => { const t = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1); return t.getFullYear() + "-" + pad(t.getMonth() + 1) + "-" + pad(t.getDate()); })();
+const dayName = (s, long) => s === todayStr ? "Heute" : s === tomorrowStr ? "Morgen" : asDate(s).toLocaleDateString("de-DE", { weekday: long ? "long" : "short" }).replace(".", "");
+const dateText = s => asDate(s).toLocaleDateString("de-DE", { day: "numeric", month: "numeric" });
+
+async function load() {
+  $("hero").textContent = "Prognose lädt …"; $("facts").textContent = ""; $("week").innerHTML = ""; $("list").innerHTML = "";
+  const q = k => RESORTS.map(r => r[k]).join(",");
+  try {
+    const r = await fetch("https://api.open-meteo.com/v1/forecast?latitude=" + q(2) + "&longitude=" + q(3) + "&elevation=" + q(4) + "&daily=snowfall_sum,sunshine_duration&past_days=2&forecast_days=7&timezone=Europe%2FBerlin");
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const all = await r.json(), list = Array.isArray(all) ? all : [all];
+    const times = list[0].daily.time.slice(2);
+    const start = Math.max(0, times.indexOf(todayStr));
+    const resorts = RESORTS.map(([name, cc], k) => {
+      const d = list[k].daily, sn = d.snowfall_sum.map(v => v ?? 0);
+      const days = times.map((t, j) => { const i = j + 2, sun = (d.sunshine_duration[i] ?? 0) / 3600, fresh = sn[i - 1] + sn[i - 2];
+        return { t, sun: Math.round(sun), fresh: Math.round(fresh), s: score(sun, fresh) }; }).slice(start, start + 7);
+      const best = days.reduce((a, b) => b.s > a.s ? b : a);
+      return { name, cc, days, best };
+    }).sort((a, b) => b.best.s - a.best.s);
+    const week = resorts[0].days.map((_, i) => { const top = resorts.reduce((a, b) => b.days[i].s > a.days[i].s ? b : a); return { top, v: top.days[i] }; });
+    const best = week.reduce((a, b) => b.v.s > a.v.s ? b : a);
+    $("hero").textContent = dayName(best.v.t, true) + ", " + dateText(best.v.t);
+    $("facts").innerHTML = "<b>" + esc(best.top.name) + " (" + best.top.cc + ")</b><span>☀ " + best.v.sun + " h Sonne</span><span>❄ " + best.v.fresh + " cm Neuschnee</span>";
+    $("week").innerHTML = week.map(w => '<div class="day' + (w === best ? " best" : "") + '"><div class="cap" title="' + w.v.s + ' von 100"><i style="height:' + w.v.s + '%"></i></div>' + esc(dayName(w.v.t, false)) + "<small>" + esc(w.top.name) + "</small></div>").join("");
+    $("listlab").textContent = RESORTS.length + " Skigebiete, bester Tag je Gebiet";
+    $("list").innerHTML = resorts.map((r, k) => '<li class="' + (k ? "" : "top") + '"><a href="https://maps.apple.com/?q=' + encodeURIComponent(r.name + " Skigebiet") + '"><div class="n">' + esc(r.name) + " · " + r.cc + '</div><div class="m">' + esc(dayName(r.best.t, false)) + " " + dateText(r.best.t) + " · " + r.best.sun + " h Sonne · " + r.best.fresh + ' cm neu</div></a><div class="mini" aria-label="Woche">'
+      + r.days.map(d => '<span><i class="' + (d === r.best ? "b" : "") + '" style="height:' + Math.max(d.s, 0) + '%"></i></span>').join("") + "</div></li>").join("");
+  } catch (e) {
+    $("hero").textContent = "Prognose nicht erreichbar";
+    $("facts").textContent = "Grund: " + (e && e.message ? e.message : String(e)) + ". Bitte in Safari oder einem anderen Browser öffnen und neu laden.";
+  }
+}
+$("again").addEventListener("click", load);
+load();
+}
+</script>
+</body>
+</html>
